@@ -1,0 +1,16 @@
+node_modules/
+.env
+.env.*
+!.env.example
+data/
+.private/
+.test-output/
+*.sqlite*
+*.log
+# Earlier research candidates; only the five referenced local demo files are tracked.
+试衣素材/*
+!试衣素材/白色-单品.jpg
+!试衣素材/蓝色-单品.jpg
+!试衣素材/黑色-单品.jpg
+!试衣素材/正面试衣人像.jpg
+!试衣素材/三色试穿对照.png

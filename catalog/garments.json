@@ -1,0 +1,22 @@
+[
+  {
+    "id": "crew-white", "styleId": "crew-u", "name": "棉质圆领 T 恤", "color": "白色",
+    "file": "试衣素材/白色-单品.jpg", "version": "1", "enabled": true, "scope": "local",
+    "source": "UNIQLO U · 本地演示", "sourceUrl": "https://www.uniqlo.com/us/en/products/E422992-000/00"
+  },
+  {
+    "id": "crew-blue", "styleId": "crew-u", "name": "棉质圆领 T 恤", "color": "灰蓝色",
+    "file": "试衣素材/蓝色-单品.jpg", "version": "1", "enabled": true, "scope": "local",
+    "source": "UNIQLO U · 本地演示", "sourceUrl": "https://www.uniqlo.com/us/en/products/E422992-000/00"
+  },
+  {
+    "id": "crew-black", "styleId": "crew-u", "name": "棉质圆领 T 恤", "color": "黑色",
+    "file": "试衣素材/黑色-单品.jpg", "version": "1", "enabled": true, "scope": "local",
+    "source": "UNIQLO U · 本地演示", "sourceUrl": "https://www.uniqlo.com/us/en/products/E422992-000/00"
+  },
+  {
+    "id": "studio-poppy", "styleId": "studio-print", "name": "花影印花 T 恤", "color": "米白色",
+    "file": "catalog/poppy-tee.jpg", "version": "1", "enabled": true, "scope": "release",
+    "source": "工作室原创 AI 单品图 · 演示款", "sourceUrl": ""
+  }
+]
