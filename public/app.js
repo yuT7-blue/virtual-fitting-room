@@ -246,6 +246,8 @@ async function init(message = "") {
     state.garments = catalog.garments;
     state.demo = catalog.demoAvailable;
     state.live = session.live;
+    state.provider = session.provider;
+    $("privacy-summary").textContent = "提交后由" + (state.provider === "volcengine" ? "火山引擎图片换装 V2" : " FASHN AI") + "处理照片。本应用保留资料 24 小时，可随时清除。";
     state.consentVersion = session.consentVersion;
     state.warning = message;
     clearTimeout(state.expiry);
@@ -495,6 +497,10 @@ function focusGarments() {
   el.focus({preventScroll:true});
 }
 function privacy() {
+  if (state.provider === "volcengine") {
+    openDialog("图片处理说明", "<p>点击生成后，两张图片会由本站服务器发送至火山引擎图片换装 V2，用来生成一张上衣试穿图。未提交的本地图片只在浏览器中预览。</p><p>本站资料自会话建立起保留 24 小时，可以通过「清除资料」提前删除。火山引擎侧的数据处理和保存按其服务条款执行。本站清除操作只作用于本站保存的数据。</p>");
+    return;
+  }
   openDialog("图片处理说明", "<h3>发送图片与用途</h3><p>选衣和上传后的预览都在本机完成。点击生成时，本应用将本人照和商品图交给 FASHN AI，用于本次圆领短袖 T 恤的正面试穿预览。未提交的本地图片在刷新后丢失。</p><h3>保留与清除</h3><p>本应用从会话建立起保留资料 24 小时。到期立即停止访问，私有文件在其后 1 小时内清理。点击「清除资料」可以提前撤销访问并删除本站的图片、任务和反馈。</p><p>本接入使用 base64 传图。FASHN 的输入处理副本通常在请求完成后清理，另有一天自动清理兜底。输出可获取 60 分钟，请求记录按其独立规则保留。</p>");
 }
 const actions = {

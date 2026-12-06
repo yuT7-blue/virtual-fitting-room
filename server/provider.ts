@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { prepare } from './images.ts'
+import { volcConfigured, volcPayload, submitVolc, pollVolc } from './volcengine.ts'
 import { db, dueTime, imageDir, latency, liveJob, metric, saveImage, source, testProvider, transaction, type Job } from './storage.ts'
 
-const canQuery = !!process.env.FASHN_API_KEY?.trim() && (process.env.NODE_ENV !== 'test' || testProvider)
-export const enabled = process.env.TRYON_ENABLED === 'true' && canQuery
+export const provider = process.env.TRYON_PROVIDER || 'fashn'
+if (!['fashn', 'volcengine'].includes(provider)) throw Error('TRYON_PROVIDER 必须是 fashn 或 volcengine')
+const fashnConfigured = !!process.env.FASHN_API_KEY?.trim()
+const networkAllowed = process.env.NODE_ENV !== 'test' || testProvider
+export const enabled = process.env.TRYON_ENABLED === 'true' && networkAllowed && (provider === 'volcengine' ? volcConfigured : fashnConfigured)
 const base = (testProvider ? process.env.FASHN_BASE_URL! : 'https://api.fashn.ai/v1').replace(/\/$/, '')
 if (testProvider && !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname)) throw Error('测试接口必须运行在本机')
 const headers = { Authorization: 'Bearer ' + process.env.FASHN_API_KEY, 'Content-Type': 'application/json' }
@@ -40,16 +44,25 @@ function uncertain(id: string) {
     .run('暂时无法确认生成状态。重新生成可能会创建新的任务。', id)
   metric(source(job), 'uncertain')
 }
-function dataUri(imageId: string) {
-  return 'data:image/jpeg;base64,' + readFileSync(join(imageDir, imageId + '.jpg')).toString('base64')
+async function submitFashn(payload: string) {
+  const res = await fetch(base + '/run', {
+    method: 'POST', headers, body: payload, redirect: 'error', signal: AbortSignal.timeout(30_000)
+  })
+  return { res, body: await res.json().catch(() => null) }
 }
 export async function submit(id: string) {
   const job = liveJob(id)
   if (!job || job.status !== 'submitting') return
   let payload: string
   try {
-    payload = JSON.stringify({ model_name: 'tryon-v1.6', inputs: {
-      model_image: dataUri(job.person_id), garment_image: dataUri(job.garment_image), category: 'tops',
+    const person = readFileSync(join(imageDir, job.person_id + '.jpg'))
+    const garment = readFileSync(join(imageDir, job.garment_image + '.jpg'))
+    if (provider === 'volcengine' && Math.max(person.length, garment.length) >= 5_000_000) {
+      fail(id, 'IMAGE_TOO_LARGE', '处理后的图片须小于 5 MB，请缩小图片后重试。', true)
+      return
+    }
+    payload = provider === 'volcengine' ? volcPayload(person.toString('base64'), garment.toString('base64')) : JSON.stringify({ model_name: 'tryon-v1.6', inputs: {
+      model_image: 'data:image/jpeg;base64,' + person.toString('base64'), garment_image: 'data:image/jpeg;base64,' + garment.toString('base64'), category: 'tops',
       garment_photo_type: 'flat-lay', mode: 'balanced', num_samples: 1, return_base64: true
     } })
   } catch {
@@ -57,10 +70,7 @@ export async function submit(id: string) {
     return
   }
   try {
-    const res = await fetch(base + '/run', {
-      method: 'POST', headers, body: payload, redirect: 'error', signal: AbortSignal.timeout(30_000)
-    })
-    const body = await res.json().catch(() => null)
+    const { res, body } = provider === 'volcengine' ? await submitVolc(payload) : await submitFashn(payload)
     if (!liveJob(id)) return
     if (res.ok && typeof body?.id === 'string' && body.id.length > 0 && body.id.length <= 256) {
       transaction(() => {
@@ -69,7 +79,8 @@ export async function submit(id: string) {
       })
       return
     }
-    if ([400, 401, 402, 403, 404, 413, 415, 422, 429].includes(res.status) && !body?.id) {
+    const declined = provider === 'volcengine' && res.ok && Number.isInteger(body?.code) && body.code !== 10000
+    if ((declined || [400, 401, 402, 403, 404, 413, 415, 422, 429].includes(res.status)) && !body?.id) {
       const [code, message] = classified(body, res.status)
       fail(id, code, message, true)
     } else uncertain(id)
@@ -81,11 +92,17 @@ async function poll(job: Job) {
     Math.min(30_000, 1500 * 1.5 ** Math.min(job.poll_count, 9))
   db.prepare('UPDATE jobs SET next_poll=?,poll_count=poll_count+1 WHERE id=?').run(Date.now() + delay, job.id)
   try {
-    const res = await fetch(base + '/status/' + encodeURIComponent(job.external_id!), {
-      headers, redirect: 'error', signal: AbortSignal.timeout(20_000)
-    })
-    if (!res.ok) { await res.body?.cancel(); return }
-    const body = await res.json()
+    const externalId = job.external_id!
+    let body
+    if (externalId.startsWith('volc:')) {
+      body = await pollVolc(externalId)
+    } else {
+      const res = await fetch(base + '/status/' + encodeURIComponent(externalId), {
+        headers, redirect: 'error', signal: AbortSignal.timeout(20_000)
+      })
+      if (!res.ok) { await res.body?.cancel(); return }
+      body = await res.json()
+    }
     if (!liveJob(job.id) || (body.id && body.id !== job.external_id)) return
     if (['failed', 'canceled', 'cancelled'].includes(body.status)) {
       const [code, message] = classified(body.error)
@@ -119,12 +136,13 @@ async function poll(job: Job) {
 export function startWorker() {
   // A crash between reservation and acknowledgement has an ambiguous billing outcome.
   for (const row of db.prepare("SELECT id FROM jobs WHERE status='submitting'").all()) uncertain(String(row.id))
-  if (!canQuery) return
+  if (!networkAllowed || (!fashnConfigured && !volcConfigured)) return
   setInterval(() => {
     const now = Date.now()
     for (const row of db.prepare("SELECT id FROM jobs WHERE status='processing' AND created_at<=?").all(now - dueTime)) uncertain(String(row.id))
     const pending = db.prepare(`SELECT j.* FROM jobs j JOIN sessions s ON j.session_id=s.id WHERE s.expires_at>?
-      AND j.external_id IS NOT NULL AND j.status IN ('processing','uncertain') AND next_poll<=? ORDER BY next_poll LIMIT 16`).all(now, now)
+      AND ((? AND j.external_id LIKE 'volc:%') OR (? AND j.external_id NOT LIKE 'volc:%'))
+      AND j.status IN ('processing','uncertain') AND next_poll<=? ORDER BY next_poll LIMIT 16`).all(now, Number(volcConfigured), Number(fashnConfigured), now)
     for (const row of pending) if (!started.has(String(row.id))) void poll(row as Job)
   }, testProvider ? 100 : 1000).unref()
 }

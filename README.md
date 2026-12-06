@@ -20,6 +20,8 @@ npm start
 | 变量 | 用途 |
 |---|---|
 | `FASHN_API_KEY` | 自己账号的 FASHN API 密钥，仅保存在服务端 |
+| `TRYON_PROVIDER` | 默认 `fashn`。使用火山引擎时填 `volcengine` |
+| `VOLC_ACCESS_KEY_ID`、`VOLC_SECRET_ACCESS_KEY` | 火山引擎账号的服务端凭据，须具备已开通的图片换装能力 |
 | `TRYON_ENABLED` | 设为 `true` 开放提交 |
 | `DAILY_LIMIT` | 全站每日名额，按 UTC 日统计。示例文件设为 0；按自己的预算填写正整数 |
 | `SESSION_DAILY_LIMIT` | 每个访客会话的每日名额，默认 3 |
@@ -29,6 +31,8 @@ npm start
 应用将已校验、去元数据并缩放的两张图片作为 data URI 提交给 FASHN Try-On v1.6。轮询已有任务、加载图片和提交反馈均不重新发起生成。接单状态不明时保留原操作；重新生成可能消耗新名额。处理方和保留规则见应用的“图片处理说明”。[FASHN 接口文档](https://docs.fashn.ai/api-reference/tryon-v1-6)
 
 部署目标是带持久磁盘的单实例 Node 服务。公开使用前配置 HTTPS 反向代理、`NODE_ENV=production` 和明确的全站名额；生产会话使用 Secure Cookie。私有数据目录必须位于静态目录之外。清除操作立即撤销会话访问；后台每 15 分钟及启动时清理过期文件。仅在进程运行期间执行定时清理。
+
+选择火山引擎时，服务端以签名请求提交人物图和上衣图，按原任务 ID 获取图片。切换服务商后请重启应用并刷新页面，以读取当前处理方的说明。原任务仍需原服务商的凭据才能继续查询。[火山引擎图片换装 V2 接口](https://docs.volcengine.com/docs/large-model-of-image-generation/image-change-v2-interface-documentation?lang=zh)
 
 ## 维护商品与素材
 

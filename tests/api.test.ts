@@ -60,6 +60,22 @@ async function provider() {
       res.writeHead(code, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(body));
     };
+    if (req.url?.startsWith('/?Action=')) {
+      const action = new URL(req.url, 'http://localhost').searchParams.get('Action');
+      if (!req.headers.authorization?.startsWith('HMAC-SHA256 Credential=test-ak/') || !req.headers['x-content-sha256']) return json(401, {});
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const data = JSON.parse(Buffer.concat(chunks).toString());
+      if (data.req_key !== 'dressing_diffusionV2') return json(400, {});
+      if (action === 'CVSubmitTask') {
+        calls.push(data);
+        return json(200, {code:10000, data:{task_id:'volc-test-1'}});
+      }
+      if (action === 'CVGetResult' && data.task_id === 'volc-test-1' && JSON.parse(data.req_json).return_url === false) {
+        return json(200, {code:10000, data:{status:'done', binary_data_base64:[output.toString('base64')]}});
+      }
+      return json(400, {});
+    }
     if (req.headers.authorization !== 'Bearer test-only-key') return json(401, {});
     if (req.url === '/v1/run' && req.method === 'POST') {
       const chunks = [];
@@ -243,6 +259,23 @@ test('两种来源冻结正确输入，照片可复用，浏览与反馈受会�
   assert.equal((await owner.request(path + '/feedback', feedback({ helpful: '自由输入' }))).ok, false);
   assert.equal(a.mock.calls.length, 2);
   assert.doesNotMatch(a.logs(), /PRIVATE-filename-never-publish|test-only-key|data:image\//);
+});
+
+test('火山引擎使用独立授权版本，签名提交上衣和人像并查询原任务', async t => {
+  const a = await app(t, {TRYON_PROVIDER:'volcengine', VOLC_ACCESS_KEY_ID:'test-ak', VOLC_SECRET_ACCESS_KEY:'test-sk', FASHN_API_KEY:''});
+  const owner = await a.session();
+  assert.equal(owner.info.provider, 'volcengine');
+  assert.equal(owner.info.live, true);
+  assert.equal((await submit(owner, {consentVersion:'2026-12-05-v1'})).status, 400);
+  const task = await created(await submit(owner));
+  const result = await state(owner, task.id, 'succeeded');
+  assert.ok((await owner.request(result.resultUrl)).ok);
+  assert.equal(a.mock.calls.length, 1);
+  const payload = a.mock.calls[0] as unknown as {garment:unknown;binary_data_base64:string[];req_image_store_type:number};
+  assert.deepEqual(payload.garment, {data:[{type:'upper'}]});
+  assert.equal(payload.req_image_store_type, 0);
+  assert.equal(payload.binary_data_base64.length, 2);
+  for (const img of payload.binary_data_base64) assert.match(img, /^\/9j\//);
 });
 
 test('拒绝损坏、伪装、HEIC、文件与解码尺寸超限；合法旋转照片缩放并去除元数据', async t => {

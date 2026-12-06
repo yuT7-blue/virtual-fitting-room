@@ -4,11 +4,11 @@ import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { demoAvailable, garments, publicAssets } from './catalog.ts'
 import { fileLimit, hash, InputError, prepare, uploaded } from './images.ts'
-import { enabled, startWorker, submit } from './provider.ts'
+import { enabled, provider, startWorker, submit } from './provider.ts'
 import { db, imageDir, liveJob, lockTime, metric, one, present, publicDir, saveImage, session, source, sweep,
   transaction, utcDay, type Job, type PreparedImage } from './storage.ts'
 
-const consentVersion = '2026-12-05-v1'
+const consentVersion = provider === 'volcengine' ? 'volcengine-v1' : '2026-12-05-v1'
 const notFound = () => new InputError(404, 'NOT_FOUND', '资料不存在或已过期。')
 const sessionEnded = () => new InputError(401, 'SESSION_EXPIRED', '会话已结束，请刷新后重新选图。')
 const production = process.env.NODE_ENV === 'production'
@@ -161,7 +161,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
       owner = session(id)!
     }
     const job = one<Job>('SELECT * FROM jobs WHERE session_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1', owner.id)
-    return json(res, 200, { job: job ? present(job) : null, expiresAt: owner.expires_at, live: enabled, consentVersion })
+    return json(res, 200, { job: job ? present(job) : null, expiresAt: owner.expires_at, live: enabled, consentVersion, provider })
   }
   if (path === '/api/session' && method === 'DELETE') {
     if (sid) db.prepare('DELETE FROM sessions WHERE id=?').run(sid)
@@ -219,8 +219,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
 sweep()
 setInterval(sweep, 15 * 60_000).unref()
 startWorker()
-if (!enabled) console.info('tryon_offline', process.env.TRYON_ENABLED !== 'true' ? 'switch_off' :
-  !process.env.FASHN_API_KEY?.trim() ? 'key_missing' : 'test_provider_missing')
+if (!enabled) console.info('tryon_offline', provider, process.env.TRYON_ENABLED !== 'true' ? 'switch_off' : 'credentials_or_test_endpoint_missing')
 const server = createServer((req, res) => {
   route(req, res).catch(error => {
     if (error instanceof InputError) return json(res, error.status, { error: error.message, code: error.code })
