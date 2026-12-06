@@ -74,10 +74,12 @@ function renderAvailability() {
   if (!state.person) missing.push("上传本人照片");
   if (!$("consent").checked) missing.push("确认图片使用权");
   const blocked = active() && !state.retryUnlocked;
-  $("generate").disabled = !!(missing.length || state.busyFiles.size || state.submitting || state.pending || blocked || !state.consentVersion);
-  $("generate").querySelector("span").textContent = state.submitting ? "正在提交" : blocked ? "正在等待本次任务" : "生成试穿图";
+  const offline = state.live === false;
+  $("generate").disabled = !!(offline || missing.length || state.busyFiles.size || state.submitting || state.pending || blocked || !state.consentVersion);
+  $("generate").querySelector("span").textContent = state.submitting ? "正在提交" : blocked ? "正在等待本次任务" : offline ? "生成服务未接通" : "生成试穿图";
   const hint = state.busyFiles.size ? "正在检查图片…" : missing.length ? "请" + missing.join("、") : "";
-  $("submit-hint").textContent = [state.live === false ? "真实试穿暂未开放" : "", hint].filter(Boolean).join(" · ");
+  $("submit-hint").textContent = offline ? "当前仅支持本机预览。管理员接通生成服务后即可试穿。" : hint;
+  $("service-notice").hidden = !offline;
   renderStatus();
 }
 function photoStage(src, alt, options = {}) {
@@ -339,12 +341,6 @@ function selectGarment(id) {
 }
 async function generate() {
   if ($("generate").disabled) return;
-  if (state.live === false) {
-    state.warning = "真实试穿暂未开放。所选图片仍在本机，可继续选衣或查看示例。";
-    if (!state.demo) state.warning = "真实试穿暂未开放。所选图片仍在本机，可继续选衣。";
-    renderStatus();
-    return;
-  }
   const generation = state.generation, revision = state.draftRevision, person = state.person, garment = state.garment;
   state.submitting = true; state.warning = ""; renderAvailability();
   try {
@@ -393,6 +389,7 @@ async function sendPending() {
     state.submitting = false;
     if ((error.status && error.status < 500) || error.code === "SERVICE_DISABLED") {
       clearPending();
+      if (error.code === "SERVICE_DISABLED") state.live = false;
       state.warning = error.message;
       if (error.code === "ACTIVE_JOB") {
         const session = await api("/api/session").catch(() => null);

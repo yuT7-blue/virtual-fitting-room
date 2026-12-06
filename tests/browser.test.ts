@@ -156,5 +156,17 @@ test('访客通过浏览器完成试衣、恢复结果和清除资料', {timeout
   await page.locator('#generate').click();
   await waitForJob(job => Boolean(job?.viewed && job.garmentId === null));
   assert.equal(submissions, 3);
+  await page.route('**/api/session', route => route.fulfill({json:{
+    job:null, live:false, consentVersion:'offline-test', expiresAt:Date.now()+60_000
+  }}));
+  await page.reload();
+  await page.locator('#service-notice').waitFor();
+  await page.locator('#person-file').setInputFiles(person);
+  await page.locator('#selected-person').waitFor();
+  await page.locator('#garment-file').setInputFiles(printed);
+  await page.locator('#selected-garment').waitFor();
+  await page.locator('#consent').check();
+  assert.equal(await page.getByRole('button',{name:'生成服务未接通'}).isDisabled(), true);
+  assert.equal(submissions, 3);
   assert.deepEqual(errors, []);
 });

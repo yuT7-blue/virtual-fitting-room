@@ -36,6 +36,7 @@
 </div></header>
 <main class="page">
   <div class="intro"><div class="eyebrow" lang="en"><span></span>VIRTUAL FITTING STUDIO</div><h1>虚拟试衣间<span class="title-dot" aria-hidden="true">.</span></h1><p>选一件 T 恤，看看穿在你身上的效果。</p></div>
+  <p id="service-notice" class="service-notice" role="status" hidden>当前仅可预览图片。真实试穿服务尚未接通，上传照片后也无法生成新图。</p>
   <div class="workbench">
     <section class="preview panel" id="preview" aria-labelledby="preview-title">
       <div class="panel-heading"><h2 id="preview-title" tabindex="-1"><svg class="ico"><use href="#frame"/></svg>试穿预览</h2><span id="preview-badge" class="badge" hidden></span></div>
@@ -70,7 +71,7 @@
         <div class="submit-area">
           <div class="consent"><label><input id="consent" type="checkbox"><span>我有权使用所选图片，并同意</span></label><button id="privacy-btn">图片处理说明</button></div>
           <p class="privacy-summary">提交后由 FASHN AI 生成试穿图，本应用保留资料 24 小时，可随时清除。</p>
-          <button class="primary" id="generate" disabled><svg class="ico"><use href="#spark"/></svg><span>生成试穿图</span></button>
+          <button class="primary" id="generate" aria-describedby="submit-hint" disabled><svg class="ico"><use href="#spark"/></svg><span>生成试穿图</span></button>
           <p class="submit-hint" id="submit-hint"></p>
           <div id="status" class="status" role="status" aria-live="polite" hidden></div>
         </div>
